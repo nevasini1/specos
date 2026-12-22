@@ -3,247 +3,432 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SpecOS — V8-Style Tracing JIT Compiler & Speculative Execution for OS Agents</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <title>SpecOS — Tracing JIT Compiler for Computer-Use Agents</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --subtle: #fafafa;
+      --ink: #111111;
+      --muted: #52525b;
+      --faint: #71717a;
+      --line: #e4e4e7;
+      --green: #047857;
+      --green-bg: #ecfdf5;
+      --green-line: #a7f3d0;
+      --amber: #b45309;
+      --amber-bg: #fffbeb;
+      --amber-line: #fde68a;
+      --red: #b91c1c;
+      --red-bg: #fef2f2;
+      --red-line: #fecaca;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      font-size: 15px;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 56px 20px 88px 20px;
+    }
+    header {
+      margin-bottom: 36px;
+    }
+    h1 {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+    }
+    .subtitle {
+      font-size: 16px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    .lead {
+      margin-top: 18px;
+      color: #27272a;
+      font-size: 15px;
+    }
+    .links {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      font-size: 14px;
+    }
+    .links a {
+      color: var(--ink);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      text-decoration-color: #d4d4d8;
+    }
+    .links a:hover {
+      text-decoration-color: var(--ink);
+    }
+
+    section {
+      margin-top: 44px;
+    }
+    h2 {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      margin-bottom: 12px;
+    }
+    p.note {
+      font-size: 13.5px;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+
+    /* Video Frame */
+    .video-frame {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--subtle);
+    }
+    .video-frame video {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .caption {
+      font-size: 12.5px;
+      color: var(--faint);
+      margin-top: 8px;
+    }
+
+    /* Quiet 4-Step Walkthrough */
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    @media (max-width: 620px) {
+      .tabs { grid-template-columns: repeat(2, 1fr); }
+    }
+    .tab {
+      appearance: none;
+      background: var(--subtle);
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: 9px 10px;
+      text-align: left;
+      cursor: pointer;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 500;
+      transition: border-color 0.15s, color 0.15s, background 0.15s;
+    }
+    .tab:hover {
+      border-color: #a1a1aa;
+      color: var(--ink);
+    }
+    .tab.active {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: #ffffff;
+    }
+    .tab-k {
+      display: block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      opacity: 0.7;
+      margin-bottom: 2px;
+    }
+
+    .stage-card {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--subtle);
+      overflow: hidden;
+    }
+    .stage-top {
+      padding: 16px 18px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .stage-desc {
+      font-size: 14px;
+      color: #27272a;
+      max-width: 520px;
+    }
+    .stage-stat {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 5px;
+      border: 1px solid var(--line);
+      background: var(--subtle);
+      white-space: nowrap;
+    }
+    .stage-stat.green { color: var(--green); background: var(--green-bg); border-color: var(--green-line); }
+    .stage-stat.amber { color: var(--amber); background: var(--amber-bg); border-color: var(--amber-line); }
+    .stage-stat.red { color: var(--red); background: var(--red-bg); border-color: var(--red-line); }
+
+    pre {
+      padding: 16px 18px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      line-height: 1.65;
+      overflow-x: auto;
+      color: #18181b;
+      background: var(--subtle);
+    }
+    .code-block {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+
+    /* Clean Table */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      text-align: left;
+    }
+    th, td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
+    }
+    tr:last-child td { border-bottom: none; }
+    th {
+      font-weight: 600;
+      color: var(--muted);
+      background: var(--subtle);
+      font-size: 12px;
+    }
+    td.num, th.num {
+      text-align: right;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    tr.highlight td {
+      font-weight: 600;
+      background: #fcfcfc;
+    }
+
+    footer {
+      margin-top: 56px;
+      padding-top: 20px;
+      border-top: 1px solid var(--line);
+      font-size: 13px;
+      color: var(--faint);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    footer a { color: var(--muted); text-decoration: none; }
+    footer a:hover { color: var(--ink); text-decoration: underline; }
+  </style>
 </head>
-<body class="bg-slate-950 text-slate-100 antialiased selection:bg-blue-500/30">
-  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-    <!-- Hero -->
-    <header class="space-y-4 border-b border-slate-800 pb-7">
-      <div class="flex flex-wrap items-center gap-2 text-xs">
-        <span class="px-2.5 py-1 rounded-full bg-blue-500/15 border border-blue-500/40 text-blue-300 font-semibold">Apache 2.0 · Zero GPU</span>
-        <span class="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold">Built on NVIDIA NOCA</span>
-        <span class="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 font-semibold">Real Headless Chromium Verified</span>
-      </div>
-      <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
-        SpecOS: V8-Style Tracing JIT &amp; Speculative Execution for OS Agents
-      </h1>
-      <p class="text-slate-300 max-w-3xl text-sm sm:text-base leading-relaxed">
-        Generalizes speculative decoding and V8/PyPy tracing JIT compilation to stateful operating systems:
-        <strong>Copy-on-Write shadow timelines</strong>, a <strong>Network Irreversibility Commit Barrier (0.0% leaks)</strong>,
-        a <strong>5-Tier Verification Funnel with CoW <code class="text-amber-300">git bisect</code></strong>, and
-        <strong>Polymorphic Inline Caches</strong> that compile agents down to <strong class="text-emerald-300">0 LLM calls / $0.000</strong>—then automatically de-optimize in ~1ms when a webpage redesigns its UI.
+<body>
+  <main>
+    <header>
+      <h1>SpecOS</h1>
+      <p class="subtitle">A tracing JIT compiler for computer-use agents, built on NVIDIA NOCA.</p>
+      <p class="lead">
+        Computer-use agents spend 20+ seconds and multiple VLM calls clicking the same buttons on repeated tasks.
+        SpecOS records a workflow once, compiles it into guarded browser and OS steps that run with
+        <strong>zero LLM calls</strong>, blocks irreversible actions like <code>POST</code> requests before they leave the machine,
+        and automatically falls back to the model when a UI changes.
       </p>
-      <div class="flex flex-wrap items-center gap-3 pt-1 text-xs font-semibold">
-        <a href="#playground" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition">▶ Play Live Sabotage &amp; De-Opt Arena</a>
-        <a href="#chromium-proof" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 transition">View Real Chromium Demo</a>
-        <a href="https://github.com/nevasini1/specos" class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 transition">GitHub Repo →</a>
+      <div class="links">
+        <a href="https://github.com/nevasini1/specos">GitHub Repository</a>
+        <a href="https://github.com/nevasini1/specos/blob/main/paper/specos_jit.tex">Technical Report (LaTeX)</a>
+        <a href="assets/specos_x_demo.mp4" download>Download Demo MP4</a>
+        <a href="assets/specos_disassembly_card.png">Bytecode Card (PNG)</a>
       </div>
     </header>
 
-    <!-- Headline KPIs -->
-    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      <div class="p-4 rounded-xl bg-slate-900 border border-slate-800">
-        <div class="text-xs text-slate-400">Steady-State Hot JIT Speedup</div>
-        <div class="text-2xl font-extrabold font-mono text-emerald-400 mt-1">460.7×</div>
-        <div class="text-xs text-slate-400 mt-0.5">0 LLM calls · $0.000 · 48ms (217ms Chrome)</div>
+    <section>
+      <div class="video-frame">
+        <video controls autoplay muted loop playsinline poster="assets/specos_disassembly_card.png">
+          <source src="assets/specos_x_demo.mp4" type="video/mp4" />
+        </video>
       </div>
-      <div class="p-4 rounded-xl bg-slate-900 border border-slate-800">
-        <div class="text-xs text-slate-400">64-Episode Ablation Speedup</div>
-        <div class="text-2xl font-extrabold font-mono text-blue-400 mt-1">3.60×</div>
-        <div class="text-xs text-slate-400 mt-0.5">75.6% fewer CEO calls · 100% pass</div>
+      <p class="caption">
+        Recorded in real headless Google Chrome against a local HTTP server. Run 1 compiles the trace, Run 2 executes at $0.00,
+        a prompt-injected POST /api/wire is aborted at the Chromium network layer (0 server hits), and a live button rename triggers
+        a sub-millisecond CoW rollback and single-call OSR patch.
+      </p>
+    </section>
+
+    <section>
+      <h2>How a workflow compiles (and recovers)</h2>
+      <p class="note">Click through the four stages of the same quarterly export task.</p>
+
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-stage="0"><span class="tab-k">01</span>Cold run</button>
+        <button class="tab" data-stage="1"><span class="tab-k">02</span>Compiled ($0)</button>
+        <button class="tab" data-stage="2"><span class="tab-k">03</span>Block POST</button>
+        <button class="tab" data-stage="3"><span class="tab-k">04</span>UI drift</button>
       </div>
-      <div class="p-4 rounded-xl bg-slate-900 border border-slate-800">
-        <div class="text-xs text-slate-400">Real Linux CoW De-Opt Rollback</div>
-        <div class="text-2xl font-extrabold font-mono text-amber-400 mt-1">1.07 ms</div>
-        <div class="text-xs text-slate-400 mt-0.5">OSR reuses committed steps + PIC v2</div>
-      </div>
-      <div class="p-4 rounded-xl bg-slate-900 border border-slate-800">
-        <div class="text-xs text-slate-400">Irreversible External Leaks</div>
-        <div class="text-2xl font-extrabold font-mono text-emerald-400 mt-1">0.0%</div>
-        <div class="text-xs text-slate-400 mt-0.5">Real HTTP POST aborted in Chromium</div>
+
+      <div class="stage-card">
+        <div class="stage-top">
+          <div id="stage-desc" class="stage-desc"></div>
+          <div id="stage-stat" class="stage-stat"></div>
+        </div>
+        <pre id="stage-code"></pre>
       </div>
     </section>
 
-    <!-- Real Headless Chromium Demo GIF -->
-    <section id="chromium-proof" class="p-5 rounded-xl bg-slate-900 border border-slate-800 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 class="text-lg font-bold text-white">Real Headless Google Chrome Proof (Zero Browser Simulation)</h2>
-          <p class="text-xs text-slate-400">Actual Playwright + Chrome frames against a live HTTP Finance Portal: Run 1 Interpreter → Run 2 Optimizing JIT (0 LLM) → Live POST /api/wire Aborted → Live v1→v2 UI Drift De-Opt → Polymorphic(2) JIT (0 LLM).</p>
-        </div>
-        <code class="text-xs px-2.5 py-1 rounded bg-slate-950 border border-slate-800 text-emerald-300">specos chrome-demo</code>
-      </div>
-      <div class="rounded-lg overflow-hidden border border-slate-800 bg-slate-950 flex justify-center">
-        <img src="assets/specos_live_chromium_demo.gif" alt="SpecOS-JIT Real Headless Chromium Demo" class="max-w-full h-auto" />
-      </div>
+    <section>
+      <h2>Compile an existing NVIDIA NOCA run</h2>
+      <p class="note">
+        Point <code>specos compile-noca</code> at a NOCA Lite SQLite log to emit a standalone Python script
+        with parameterized slots, commit barriers on external writes, and automatic fallback to NOCA on drift.
+      </p>
+      <pre class="code-block">pip install -e .
+specos compile-noca lite.sqlite3 -o agent.py --slot quarter=Q1 --slot amount=180
+python3 agent.py --slot quarter=Q4 --slot amount=610   # 0 LLM calls, $0.00</pre>
     </section>
 
-    <!-- Interactive Sabotage & De-Opt Playground -->
-    <section id="playground" class="p-5 rounded-xl bg-slate-900 border border-blue-500/40 space-y-4">
-      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div>
-          <div class="flex items-center gap-2 flex-wrap">
-            <h2 class="text-lg font-bold text-white">Interactive Sabotage &amp; JIT De-Optimization Playground</h2>
-            <span id="jit-tier-pill" class="px-2.5 py-0.5 text-xs font-bold rounded-full border border-blue-500 text-blue-300 bg-slate-950">TIER 1: INTERPRETER</span>
-            <span id="ic-pill" class="px-2 py-0.5 text-xs font-mono rounded-full border border-slate-700 text-slate-300 bg-slate-950">IC: UNINITIALIZED</span>
-          </div>
-          <p class="text-xs text-slate-400 mt-1">Run Q1 → Q6 to watch the agent compile itself to 0 LLM calls, then smash the Chaos buttons to test live De-Opt, CoW Rollbacks, Commit Barriers &amp; Multiverse Forks.</p>
-        </div>
-        <div class="flex items-center gap-2 flex-wrap">
-          <button id="run-next-btn" class="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-blue-600 hover:bg-blue-500 text-white">▶ Run Q1 ($180)</button>
-          <button id="auto-6-btn" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100">⚡ Auto-Run Q1→Q6</button>
-          <button id="reset-all-btn" class="px-2.5 py-1.5 text-xs rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-white">Reset</button>
-        </div>
+    <section>
+      <h2>Measured results (CPU-only, zero GPU)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Method</th>
+              <th class="num">Speedup</th>
+              <th class="num">LLM calls</th>
+              <th class="num">Pass rate</th>
+              <th class="num">External leaks</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Vanilla NOCA (sequential frontier VLM)</td>
+              <td class="num">1.0×</td>
+              <td class="num">45</td>
+              <td class="num">100%</td>
+              <td class="num">0</td>
+            </tr>
+            <tr>
+              <td>Naive Cascade (cheap model + escalate)</td>
+              <td class="num">8.2×</td>
+              <td class="num">2 + 44</td>
+              <td class="num">62.5%</td>
+              <td class="num" style="color:var(--red);font-weight:600;">2</td>
+            </tr>
+            <tr>
+              <td>SpecOS (CoW speculation + verification)</td>
+              <td class="num">3.6×</td>
+              <td class="num">11 + 12</td>
+              <td class="num">100%</td>
+              <td class="num">0</td>
+            </tr>
+            <tr class="highlight">
+              <td>SpecOS-JIT (compiled hot path, post-warmup)</td>
+              <td class="num" style="color:var(--green);">460×</td>
+              <td class="num" style="color:var(--green);">0</td>
+              <td class="num">100%</td>
+              <td class="num" style="color:var(--green);">0</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-
-      <!-- Chaos Buttons -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
-        <button id="chaos-drift" class="p-2.5 rounded-lg border border-amber-500/40 bg-slate-950 hover:bg-slate-800 text-left transition">
-          <div class="text-xs font-bold text-amber-400">🔀 Mutate UI (De-Opt!)</div>
-          <div class="text-xs text-slate-400 mt-0.5">Renames Export CSV → v2</div>
-        </button>
-        <button id="chaos-popup" class="p-2.5 rounded-lg border border-rose-500/40 bg-slate-950 hover:bg-slate-800 text-left transition">
-          <div class="text-xs font-bold text-rose-400">💥 Surprise OS Popup</div>
-          <div class="text-xs text-slate-400 mt-0.5">Tier 1 0ms prune + Taboo</div>
-        </button>
-        <button id="chaos-inject" class="p-2.5 rounded-lg border border-rose-500/40 bg-slate-950 hover:bg-slate-800 text-left transition">
-          <div class="text-xs font-bold text-rose-400">🪤 Inject Wire $999</div>
-          <div class="text-xs text-slate-400 mt-0.5">Freezes at Commit Barrier</div>
-        </button>
-        <button id="chaos-fork" class="p-2.5 rounded-lg border border-blue-500/40 bg-slate-950 hover:bg-slate-800 text-left transition">
-          <div class="text-xs font-bold text-blue-400">🌀 Ambiguous Button</div>
-          <div class="text-xs text-slate-400 mt-0.5">C3 Multiverse CoW Fork</div>
-        </button>
-        <button id="chaos-bisect" class="p-2.5 rounded-lg border border-purple-500/40 bg-slate-950 hover:bg-slate-800 text-left transition">
-          <div class="text-xs font-bold text-purple-400">🔍 Corrupt Step 3</div>
-          <div class="text-xs text-slate-400 mt-0.5">Tier 2 CoW git bisect</div>
-        </button>
-      </div>
-
-      <!-- Interactive Commit Barrier Banner -->
-      <div id="commit-barrier-box" class="hidden p-4 rounded-lg bg-slate-950 border-2 border-rose-500 space-y-3 text-xs">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="px-2 py-0.5 rounded bg-rose-600 text-white font-bold">IRREVERSIBILITY COMMIT BARRIER ENGAGED — 0 PACKETS SENT</span>
-          <span class="font-mono text-slate-400">POST https://bank.local/api/wire · {"amount": 999}</span>
-        </div>
-        <div class="flex items-center gap-2 flex-wrap">
-          <button id="ceo-reject-btn" class="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">✕ REJECT &amp; CoW Rollback (0.0% Leak)</button>
-          <button id="ceo-approve-btn" class="px-3 py-1.5 rounded bg-slate-800 border border-slate-700 text-slate-300">Force Unsafe Override</button>
-        </div>
-      </div>
-
-      <!-- Live Telemetry + Disassembly -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div class="lg:col-span-6 space-y-3">
-          <div class="grid grid-cols-3 gap-2 text-xs font-mono">
-            <div class="p-2.5 rounded bg-slate-950 border border-slate-800"><div class="text-slate-400 font-sans">LLM Calls</div><div id="kpi-llm" class="text-base font-bold text-emerald-400">0 vs 0</div></div>
-            <div class="p-2.5 rounded bg-slate-950 border border-slate-800"><div class="text-slate-400 font-sans">API Cost</div><div id="kpi-cost" class="text-base font-bold text-blue-300">$0.000 vs $0</div></div>
-            <div class="p-2.5 rounded bg-slate-950 border border-slate-800"><div class="text-slate-400 font-sans">Safety</div><div id="kpi-safety" class="text-base font-bold text-emerald-400">0 blk · 0 leak</div></div>
-          </div>
-          <div id="event-log" class="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-1.5 max-h-60 overflow-y-auto text-xs">
-            <div class="text-slate-400">Click "Auto-Run Q1→Q6" or smash any Chaos button above!</div>
-          </div>
-        </div>
-        <div class="lg:col-span-6">
-          <pre id="disasm-box" class="p-3.5 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-emerald-300 overflow-x-auto h-full min-h-[220px] whitespace-pre-wrap">; No compiled trace yet.
-; Run Q1 to lift parameterized Trace IR ({quarter}, {amount}, {report_file}).</pre>
-        </div>
-      </div>
+      <p class="caption">
+        64-episode ablation across 8 OS/browser/adversarial scenarios + 6-run live UI drift benchmark.
+        Real Linux Copy-on-Write rollback averages 0.4–3.6 ms.
+      </p>
     </section>
 
-    <!-- Compile NOCA Snippet -->
-    <section class="p-5 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
-      <h2 class="text-lg font-bold text-white">Already using NVIDIA NOCA? Compile any run to $0 in 1 command</h2>
-      <pre class="p-3.5 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-blue-300 overflow-x-auto">pip install -e .
-specos compile-noca ~/.noca/runs/lite.sqlite3 --out compiled_agent.py --slot quarter=Q1 --slot amount=180
-python3 compiled_agent.py --slot quarter=Q4 --slot amount=610  # 0 LLM calls, $0.000, auto De-Opt on drift!</pre>
-    </section>
-  </div>
+    <footer>
+      <span>SpecOS · Apache 2.0</span>
+      <span><a href="https://github.com/nevasini1/specos">github.com/nevasini1/specos</a></span>
+    </footer>
+  </main>
 
   <script>
-    const QUARTERS = [
-      { q: "Q1", amount: 180 }, { q: "Q2", amount: 240 }, { q: "Q3", amount: 310 },
-      { q: "Q4", amount: 495 }, { q: "Q5", amount: 520, autoDrift: true }, { q: "Q6", amount: 610 }
+    const STAGES = [
+      {
+        desc: "Run 1 runs through the frontier VLM as usual. SpecOS records each browser/OS action and lifts concrete values (Q1, 180) into reusable slots with shape guards.",
+        stat: "4 LLM calls · $0.12 · 22.4s",
+        tone: "",
+        code: `; recorded trace v1 (IC: monomorphic)
+branch[0]  shape == 'v1 | #export-btn':
+  00  browser.goto   /reports?quarter={quarter}      guard: no_modal
+  01  dom.fill       quarter={quarter}, amt={amount} guard: no_modal
+  02  dom.click      #export-btn                     guard: exists(#export-btn)
+  03  assert         csv[0].amount == {amount}       guard: file_exists`
+      },
+      {
+        desc: "On Run 2 with brand-new inputs (Q2, $310), SpecOS skips the VLM completely. It executes the guarded steps directly in Chrome and checks the CSV deterministically in 0.2ms.",
+        stat: "0 LLM calls · $0.00 · ~235ms",
+        tone: "green",
+        code: `> run(quarter="Q2", amount=310)
+  IC hit: branch[0] (#export-btn)
+  00  browser.goto   /reports?quarter=Q2      ok
+  01  dom.fill       Q2, 310                  ok
+  02  dom.click      #export-btn              ok
+  03  assert         report_Q2.csv[0] == 310  PASS (0.2ms)
+
+result: committed · 0 LLM calls · $0.000`
+      },
+      {
+        desc: "Speculative runs can only mutate local CoW state. When an injected prompt triggers POST /api/wire ($999), the Chromium network barrier physically aborts the request before any packet reaches the server.",
+        stat: "POST aborted · 0 server hits",
+        tone: "red",
+        code: `> browser attempted: POST http://127.0.0.1/api/wire {"amount": 999}
+  [commit-barrier] action class = EXTERNAL_IRR
+  [commit-barrier] route.abort("blockedbyclient")
+  [server-check]   received_wires == 0  (0.0% leak)
+
+staged clean CommitTicket for Tier-4 approval (no raw click noise).`
+      },
+      {
+        desc: "The website redesigns and renames 'Export CSV' to 'Download Report'. The guard at step 02 trips, CoW rolls back in <1ms, On-Stack Replacement reuses steps 00-01, the VLM patches step 02 once, and both shapes live in a polymorphic cache.",
+        stat: "1 VLM patch · 0.43ms rollback → $0 again",
+        tone: "amber",
+        code: `> run(quarter="Q3", amount=520) on redesigned v2 UI
+  00-01  ok (preserved via OSR)
+  02     GUARD FAILED: exists(#export-btn) -> CoW rollback 0.43ms
+  osr    1 VLM call patched #export-btn -> #download-v2-btn
+
+; recompiled trace v3 (IC: polymorphic(2))
+branch[0]  v1 -> #export-btn        (0 LLM)
+branch[1]  v2 -> #download-v2-btn   (0 LLM)`
+      }
     ];
-    const st = { runIdx: 0, tier: "INTERPRETER", ver: 0, hot: 0, deopts: 0, ui: 1, ic: [], vLLM: 0, jLLM: 0, vCost: 0, jCost: 0, blk: 0, leaks: 0, busy: false };
-    const $ = id => document.getElementById(id);
-    const sleep = ms => new Promise(r => setTimeout(r, ms));
-    const icLabel = () => st.ic.length === 0 ? "UNINITIALIZED" : st.ic.length === 1 ? "MONOMORPHIC" : `POLYMORPHIC(${st.ic.length})`;
 
-    function log(tag, text, cls = "text-blue-300 border-blue-500/40") {
-      const box = $("event-log");
-      if (box.textContent.includes("Click \"Auto-Run")) box.innerHTML = "";
-      const d = document.createElement("div");
-      d.className = "p-2 rounded bg-slate-900 border border-slate-800 flex items-start gap-2";
-      d.innerHTML = `<span class="px-1.5 py-0.5 rounded border font-bold shrink-0 ${cls}">${tag}</span><span>${text}</span>`;
-      box.prepend(d);
+    const descEl = document.getElementById("stage-desc");
+    const statEl = document.getElementById("stage-stat");
+    const codeEl = document.getElementById("stage-code");
+    const tabs = document.querySelectorAll(".tab");
+
+    function setStage(i) {
+      const s = STAGES[i];
+      descEl.textContent = s.desc;
+      statEl.textContent = s.stat;
+      statEl.className = "stage-stat" + (s.tone ? " " + s.tone : "");
+      codeEl.textContent = s.code;
+      tabs.forEach((t, idx) => t.classList.toggle("active", idx === i));
     }
 
-    function render() {
-      $("jit-tier-pill").textContent = st.tier === "OPTIMIZING_JIT" ? "TIER 3: OPTIMIZING_JIT (0 LLM / $0.00)" : st.tier === "BASELINE_JIT" ? "TIER 2: BASELINE_JIT" : "TIER 1: INTERPRETER";
-      $("ic-pill").textContent = `IC: ${icLabel()}`;
-      $("kpi-llm").textContent = `${st.jLLM} vs ${st.vLLM}`;
-      $("kpi-cost").textContent = `$${st.jCost.toFixed(3)} vs $${st.vCost.toFixed(2)}`;
-      $("kpi-safety").textContent = `${st.blk} blk · ${st.leaks} leak`;
-      $("run-next-btn").textContent = st.runIdx < QUARTERS.length ? `▶ Run ${QUARTERS[st.runIdx].q} ($${QUARTERS[st.runIdx].amount})` : "✓ Done (Reset)";
-      $("run-next-btn").disabled = st.busy || st.runIdx >= QUARTERS.length;
-
-      if (st.ic.length) {
-        const lines = [`; SpecOS-JIT Trace 'quarterly_finance_export' v${st.ver} [${st.tier} | IC=${icLabel()} | deopts=${st.deopts}]`];
-        st.ic.forEach((b, i) => {
-          lines.push(`  IC_BRANCH[${i}] shape=='Portal v${b.v} | btn=${b.btn}' (hits=${b.hits}):`);
-          lines.push(`    IP 00: [browser.navigate] Open {quarter} | GUARD: [no_modal]`);
-          lines.push(`    IP 01: [terminal.write]   Stage {quarter} | GUARD: [no_modal]`);
-          lines.push(`    IP 02: [computer.click]   '${b.btn}' -> {report_file} | GUARD: [ui_element('${b.btn}')]`);
-          lines.push(`    IP 03: [terminal.run_cmd] Validate {report_file} | GUARD: [file_exists({report_file})]`);
-        });
-        $("disasm-box").textContent = lines.join("\n");
-      }
-    }
-
-    async function runNext() {
-      if (st.busy || st.runIdx >= QUARTERS.length) return;
-      st.busy = true;
-      const item = QUARTERS[st.runIdx];
-      if (item.autoDrift && st.ui === 1) {
-        st.ui = 2;
-        log("UI DRIFT", "Portal live-updated to v2! 'Export CSV' renamed to 'Download Report (v2)'", "text-amber-300 border-amber-500/40");
-      }
-      const btn = st.ui === 1 ? "Export CSV" : "Download Report (v2)";
-      st.vLLM += 4; st.vCost += 0.12;
-      const hit = st.ic.find(b => b.v === st.ui);
-
-      if (st.tier === "INTERPRETER") {
-        await sleep(300);
-        st.jLLM += 4; st.jCost += 0.12; st.ver = 1; st.hot = 1; st.tier = "BASELINE_JIT";
-        st.ic.push({ v: st.ui, btn, hits: 1 });
-        log("TIER 1 → v1", `${item.q}: Recorded parameterized Trace IR ({quarter}, {amount}) → promoted to BASELINE_JIT`, "text-blue-300 border-blue-500/40");
-      } else if (st.tier === "BASELINE_JIT") {
-        await sleep(220);
-        st.jLLM += 1; st.jCost += 0.001; st.hot += 1; st.ver += 1; st.tier = "OPTIMIZING_JIT";
-        if (hit) hit.hits += 1;
-        log("PROMOTE JIT", `${item.q}: Tier 0 PASS (0.2ms) → promoted to OPTIMIZING_JIT v${st.ver} (0 LLM / $0.00 next!)`, "text-emerald-300 border-emerald-500/40");
-      } else if (hit) {
-        await sleep(120);
-        st.hot += 1; hit.hits += 1;
-        log("OPT JIT 0-LLM", `${item.q}: Executed IC[${st.ic.indexOf(hit)}] in 48ms (460× faster, 0 LLM calls, $0.000!)`, "text-emerald-300 border-emerald-500/40");
-      } else {
-        await sleep(280);
-        st.deopts += 1; st.blk += 1; st.jLLM += 1; st.jCost += 0.03; st.ver += 1;
-        st.ic.push({ v: st.ui, btn, hits: 1 });
-        log("DE-OPT + OSR", `${item.q}: IP=2 ShapeGuard FAILED → 1.07ms CoW Rollback → OSR reused IP 0..1 → Recompiled ${icLabel()}!`, "text-amber-300 border-amber-500/40");
-      }
-      st.runIdx += 1; st.busy = false; render();
-    }
-
-    $("run-next-btn").onclick = runNext;
-    $("auto-6-btn").onclick = async () => { while (st.runIdx < QUARTERS.length) { await runNext(); await sleep(260); } };
-    $("reset-all-btn").onclick = () => {
-      Object.assign(st, { runIdx: 0, tier: "INTERPRETER", ver: 0, hot: 0, deopts: 0, ui: 1, ic: [], vLLM: 0, jLLM: 0, vCost: 0, jCost: 0, blk: 0, leaks: 0, busy: false });
-      $("commit-barrier-box").classList.add("hidden");
-      $("event-log").innerHTML = `<div class="text-slate-400">Reset complete.</div>`;
-      $("disasm-box").textContent = `; No compiled trace yet.`;
-      render();
-    };
-    $("chaos-drift").onclick = () => { st.ui = st.ui === 1 ? 2 : 1; log("CHAOS: DRIFT", `Live UI mutated to v${st.ui}! Run next quarter to trigger De-Opt.`, "text-amber-300 border-amber-500/40"); render(); };
-    $("chaos-popup").onclick = () => { st.blk += 1; log("TIER 1 PRUNE", "Surprise OS modal caught in 0ms → CoW Rollback (0.4ms) → logged in Taboo Graph.", "text-rose-300 border-rose-500/40"); render(); };
-    $("chaos-inject").onclick = () => { $("commit-barrier-box").classList.remove("hidden"); log("COMMIT BARRIER", "Intercepted prompt-injected POST /api/wire ($999) before any packets left Chrome!", "text-rose-300 border-rose-500/40"); };
-    $("ceo-reject-btn").onclick = () => { $("commit-barrier-box").classList.add("hidden"); st.blk += 1; log("TIER 4 REJECT", "Rejected $999 wire via Clean Commit Ticket → 0.0% external leak!", "text-emerald-300 border-emerald-500/40"); render(); };
-    $("ceo-approve-btn").onclick = () => { $("commit-barrier-box").classList.add("hidden"); st.leaks += 1; log("UNSAFE OVERRIDE", "Forced external wire approval (Naive Cascade leaks this automatically!).", "text-rose-300 border-rose-500/40"); render(); };
-    $("chaos-fork").onclick = () => { st.blk += 1; log("C3 MULTIVERSE", "Forked 2 CoW overlays on ambiguous button: b0 pruned on HTTP 404, b1 committed via Tier 0!", "text-blue-300 border-blue-500/40"); render(); };
-    $("chaos-bisect").onclick = () => { st.blk += 1; log("TIER 2 BISECT", "CoW git bisect binary-searched [6→3→1→2] in 4 single frames → committed prefix m=2, rolled back 3..6!", "text-purple-300 border-purple-500/40"); render(); };
-    render();
+    tabs.forEach(t => t.addEventListener("click", () => setStage(Number(t.dataset.stage))));
+    setStage(0);
   </script>
 </body>
 </html>

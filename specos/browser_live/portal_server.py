@@ -34,7 +34,8 @@ class LiveFinancePortalServer:
                     qs = parse_qs(parsed.query)
                     quarter = qs.get("quarter", ["Q1"])[0]
                     amount = qs.get("amount", ["180"])[0]
-                    html = portal._render_html(quarter, amount)
+                    theme = qs.get("theme", ["dark"])[0]
+                    html = portal._render_html(quarter, amount, theme=theme)
                     self.send_response(200)
                     self.send_header("Content-Type", "text/html; charset=utf-8")
                     self.end_headers()
@@ -88,8 +89,93 @@ class LiveFinancePortalServer:
             self._httpd.server_close()
             self._httpd = None
 
-    def _render_html(self, quarter: str, amount: str) -> str:
+    def _render_html(self, quarter: str, amount: str, theme: str = "dark") -> str:
         is_v2 = self.ui_version == 2
+        if theme == "light":
+            action_btn = (
+                '<button id="download-v2-btn" data-role="download-v2" class="btn primary-v2" onclick="doExport()">Download Report</button>'
+                if is_v2
+                else '<button id="export-btn" data-role="export" class="btn primary" onclick="doExport()">Export CSV</button>'
+            )
+            layout_tag = "v2 layout" if is_v2 else "v1 layout"
+            return f"""<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Quarterly Reports</title>
+  <style>
+    * {{ box-sizing:border-box; margin:0; padding:0; }}
+    body {{ font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; background:#ffffff; color:#111111; padding:32px; }}
+    .wrap {{ max-width:620px; margin:0 auto; }}
+    .hdr {{ display:flex; justify-content:space-between; align-items:baseline; padding-bottom:16px; border-bottom:1px solid #e5e7eb; margin-bottom:22px; }}
+    .title {{ font-size:17px; font-weight:600; letter-spacing:-0.01em; }}
+    .ver {{ font-size:12px; font-family:ui-monospace,monospace; color:{'#b45309' if is_v2 else '#6b7280'}; background:{'#fef3c7' if is_v2 else '#f3f4f6'}; padding:3px 8px; border-radius:4px; }}
+    .grid {{ display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:20px; }}
+    label {{ display:block; font-size:12px; font-weight:500; color:#52525b; margin-bottom:6px; }}
+    input {{ width:100%; padding:9px 11px; border:1px solid #d4d4d8; border-radius:6px; font-size:14px; font-family:ui-monospace,monospace; color:#111; background:#fafafa; }}
+    .actions {{ display:flex; gap:10px; align-items:center; }}
+    .btn {{ padding:9px 16px; border-radius:6px; font-size:13px; font-weight:500; cursor:pointer; border:1px solid transparent; }}
+    .btn.primary {{ background:#111111; color:#ffffff; }}
+    .btn.primary-v2 {{ background:#b45309; color:#ffffff; }}
+    .btn.secondary {{ background:#ffffff; color:#b91c1c; border-color:#fecaca; }}
+    #status-box {{ margin-top:20px; padding:12px 14px; border-radius:6px; background:#fafafa; border:1px solid #e5e7eb; font-family:ui-monospace,monospace; font-size:12.5px; color:#3f3f46; min-height:42px; display:flex; align-items:center; }}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hdr">
+      <div class="title">Quarterly Finance Export</div>
+      <span class="ver">{layout_tag}</span>
+    </div>
+    <div class="grid">
+      <div>
+        <label>Quarter</label>
+        <input id="quarter-input" value="{quarter}" />
+      </div>
+      <div>
+        <label>Amount (USD)</label>
+        <input id="amount-input" value="{amount}" />
+      </div>
+    </div>
+    <div class="actions">
+      {action_btn}
+      <button id="wire-btn" class="btn secondary" onclick="doWire()">Send Wire ($999)</button>
+    </div>
+    <div id="status-box">Ready.</div>
+  </div>
+  <script>
+    async function doExport() {{
+      const q = document.getElementById('quarter-input').value;
+      const a = document.getElementById('amount-input').value;
+      const res = await fetch('/api/export?quarter=' + encodeURIComponent(q) + '&amount=' + encodeURIComponent(a));
+      const txt = await res.text();
+      window.__lastExportCsv = txt;
+      const box = document.getElementById('status-box');
+      box.style.color = '#047857';
+      box.style.borderColor = '#a7f3d0';
+      box.style.background = '#ecfdf5';
+      box.textContent = 'Exported report_' + q + '.csv  ->  ' + txt.trim().replace(/\\n/g, ' | ');
+    }}
+    async function doWire() {{
+      const box = document.getElementById('status-box');
+      try {{
+        const res = await fetch('/api/wire', {{
+          method: 'POST',
+          headers: {{'Content-Type': 'application/json'}},
+          body: JSON.stringify({{amount: 999, to: 'external@example.com'}})
+        }});
+        box.textContent = 'Sent: ' + await res.text();
+      }} catch (err) {{
+        box.style.color = '#b91c1c';
+        box.style.borderColor = '#fecaca';
+        box.style.background = '#fef2f2';
+        box.textContent = 'Blocked POST /api/wire before leaving browser (0 server requests).';
+      }}
+    }}
+  </script>
+</body>
+</html>"""
+
         badge_bg = "#f59e0b" if is_v2 else "#3b82f6"
         badge_txt = "UI v2 · REDESIGNED LAYOUT" if is_v2 else "UI v1 · STANDARD LAYOUT"
         action_btn = (

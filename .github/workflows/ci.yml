@@ -1,0 +1,27 @@
+name: SpecOS CI (Zero-GPU CPU + Real Chromium)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install SpecOS + Playwright + Pillow
+        run: |
+          pip install -e ".[dev,browser]"
+          playwright install chromium --with-deps
+      - name: Run full pytest suite (including real Chromium & NOCA compiler)
+        run: pytest -v
+      - name: Run 64-episode ablation benchmark
+        run: specos bench
+      - name: Run 6-run SpecOS-JIT UI-drift benchmark
+        run: specos jit-demo
+      - name: Run real headless Chromium demo
+        run: specos chrome-demo

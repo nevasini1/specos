@@ -1,0 +1,143 @@
+\documentclass[11pt,twocolumn]{article}
+\usepackage[margin=0.8in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+
+\title{\textbf{SpecOS: Transactional Speculative Execution and V8-Style Tracing JIT Compilation for Stateful Computer-Use Agents}}
+\author{SpecOS Research\\Built on NVIDIA-Labs Open Computer Agent (NOCA)\\\texttt{https://github.com/nevasini1/specos}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Computer-use agents (CUAs) operating desktops, browsers, and terminals suffer from a fundamental sequential latency wall: every UI action requires a multi-second frontier vision-language model (VLM) round-trip. Unlike LLM speculative decoding---where draft tokens are stateless and cost-free to discard---OS actions mutate persistent state and trigger irreversible external side effects (e.g., network \texttt{POST} requests, emails, financial transfers). Moreover, verifying multi-step speculative trajectories by passing raw screenshot filmstrips to a frontier VLM introduces vision noise and high verification cost.
+
+We introduce \textbf{SpecOS}, a zero-GPU runtime and compiler built atop NVIDIA's Open Computer Agent (NOCA) that generalizes speculative execution and V8-style tracing Just-In-Time (JIT) compilation to stateful operating systems. SpecOS contributes three core mechanisms: (1) \textbf{Copy-on-Write (CoW) Shadow Timelines with an Irreversibility Commit Barrier}, partitioning actions into $\mathcal{A}_{\text{read}} \cup \mathcal{A}_{\text{rev}} \cup \mathcal{A}_{\text{irr}}$ to guarantee a structural $0.0\%$ speculative external leak rate; (2) a \textbf{5-Tier Hierarchical Neuro-Symbolic Verification Funnel} (Tier 0 pre-compiled OS/DOM contracts, Tier 1 deterministic runtime invariants, Tier 2 optimistic end-state verification with $O(\log_2 k)$ CoW \texttt{git bisect}, Tier 3 cross-modal $\text{GUI}\equiv\text{CLI}$ canonical state-hash consensus, and Tier 4 clean-payload CEO commit tickets) paired with a 7-mechanism Smart Intern draft engine; and (3) \textbf{SpecOS-JIT}, a 3-tier tracing compiler (\texttt{INTERPRETER} $\rightarrow$ \texttt{BASELINE\_JIT} $\rightarrow$ \texttt{OPTIMIZING\_JIT}) with parameterized Trace IR, embedded \texttt{ShapeGuard}s, sub-millisecond CoW De-Optimization bailouts, On-Stack Replacement (OSR), and Polymorphic Inline Caches (PIC). Across a 64-episode ablation suite, SpecOS achieves a \textbf{3.60$\times$} overall speedup (\textbf{10.8$\times$} on repeated workflows), cuts frontier VLM calls by \textbf{75.6\%}, maintains \textbf{100\%} task success with \textbf{0} external leaks (vs.\ 62.5\% success and 2 leaks for naive cascading), and incurs only \textbf{3.57\,ms} real Linux CoW overhead. Under live headless Chromium UI drift, \textbf{SpecOS-JIT} compiles workflows down to \textbf{0 LLM calls (\$0.000)} in $\sim$220\,ms real browser execution, physically aborts prompt-injected \texttt{POST} wire packets at the Chromium network layer, and recovers from live UI redesigns via \textbf{1.07\,ms} CoW De-Optimization into a \texttt{POLYMORPHIC(2)} Inline Cache.
+\end{abstract}
+
+\section{Introduction}
+Recent deterministic agent harnesses such as NVIDIA-Labs Open Computer Agent (NOCA) demonstrate that enforcing controls outside the model---credential isolation, observation-bound actions (\texttt{state\_id}), exact-call approvals, and evidence-gated completion---achieves 88.1\% on OSWorld~1.0 without modifying model weights. Yet two production bottlenecks remain unsolved:
+\begin{enumerate}
+    \item \textbf{Sequential Latency \& Cost:} Driving an OS one VLM call per click takes minutes and costs dollars per workflow.
+    \item \textbf{Unverified Amortization:} Naive model cascading leaks irreversible external side effects and degrades accuracy, while brittle RPA scripts crash the instant a web UI renames or relocates a single button.
+\end{enumerate}
+
+SpecOS bridges modern CPU microarchitecture (speculative execution, commit barriers), database transactionality (Copy-on-Write isolation), and dynamic language VMs (V8/PyPy tracing JIT compilation with Polymorphic Inline Caches and On-Stack Replacement) into a unified, model-agnostic, zero-GPU runtime for computer-use agents.
+
+\section{Formal Model \& Theoretical Guarantees}
+We model a computer-use episode as a stateful, partially observable transition system $\mathcal{M} = (\mathcal{S}, \mathcal{A}, \mathcal{O}, T)$.
+
+\subsection{Action Partition and Zero-Leak Safety Invariant}
+NOCA's controller routes (\texttt{computer}, \texttt{browser}, \texttt{terminal}) are deterministically partitioned into:
+\[
+\mathcal{A} = \mathcal{A}_{\text{read}} \;\cup\; \mathcal{A}_{\text{rev}} \;\cup\; \mathcal{A}_{\text{irr}}
+\]
+where $\mathcal{A}_{\text{rev}}$ mutates only CoW-isolated local filesystem, process, or browser-storage state, and $\mathcal{A}_{\text{irr}}$ crosses an external origin boundary (non-\texttt{GET} network egress, email dispatch, payment submission, \texttt{git push}).
+
+\begin{theorem}[Structural Zero-Leak Invariant]
+While the SpecOS runtime executes in speculative mode, any proposed action $a \in \mathcal{A}_{\text{irr}}$ is intercepted at the host/network Commit Barrier and staged as an unexecuted \texttt{CommitTicket}. Consequently, no mispredicted speculative trajectory can induce an external side effect ($\text{LeakRate}_{\text{spec}} \equiv 0$).
+\end{theorem}
+
+\subsection{Hierarchical Verification \& Pipelined Speedup}
+Let $t_v$ denote frontier VLM latency, $t_d^{\text{chunk}}$ the latency of one C1 micro-program draft call emitting $k$ guarded actions, $t_e$ OS execution time, $t_{\text{rb}}$ CoW rollback latency, $p_{\text{auto}}$ the fraction of chunks verified deterministically by Tiers 0/1/3 without waking the frontier VLM, $p_{\text{bisect}}$ the fraction failing Tier 2 end-state verification, and $\bar{m}$ the expected committed prefix length. With Tier 2 single-frame critic latency $t_c \ll t_v$ and C6 pipelined lookahead overlapping Chunk $N+1$ with Chunk $N$ verification:
+\[
+\mathbb{E}[t_{\text{verify}}] \approx (1 - p_{\text{auto}}) \cdot \left(t_c \left(1 + p_{\text{bisect}}\lceil \log_2 k \rceil\right) + p_{\text{bisect}} t_v\right)
+\]
+\[
+\text{Speedup} \approx \frac{\bar{m}(t_v + t_e)}{\max\!\big(t_d^{\text{chunk}} + k t_e,\; \mathbb{E}[t_{\text{verify}}]\big) + p_{\text{rb}} t_{\text{rb}}}
+\]
+
+\section{Architecture}
+\subsection{Smart Intern Draft Engine (C1--C7)}
+Rather than looping a small LLM once per click, the SpecOS Smart Intern combines seven zero-GPU mechanisms:
+\begin{itemize}
+    \item \textbf{C1 Guarded Micro-Programs:} One fast API call emits $k$ actions with inline \texttt{expect:} micro-guards executed locally at OS speed.
+    \item \textbf{C2 Channel-Optimal Lowering:} Lowers multi-click GUI file/config mutations into atomic CLI or DOM actions.
+    \item \textbf{C3 Entropy-Triggered Tree Forking:} Forks $B$ parallel CoW branches strictly at high-ambiguity UI nodes and early-prunes failing branches via Tier 1.
+    \item \textbf{C4 Dual-Graph Memory:} Promotes repeatedly committed transitions into a 0\,ms UI Automaton while logging rolled-back mistakes in a Rollback Taboo Graph.
+    \item \textbf{C5 CEO Strategic Blueprint:} Transfers a $\sim$100-token upfront landmine and channel briefing from the Planner to the Intern.
+    \item \textbf{C6 Pipelined Lookahead:} Overlaps Chunk $N+1$ drafting behind Chunk $N$ verification in a background CoW overlay.
+    \item \textbf{C7 AIMD Horizon Control:} Additive-increase / multiplicative-decrease adaptation of $k_t$ across structured vs.\ chaotic visual apps.
+\end{itemize}
+
+\subsection{5-Tier Hierarchical Verification Funnel}
+To eliminate noisy multi-image VLM filmstrips, speculative trajectories escalate strictly on demand:
+\begin{enumerate}
+    \item \textbf{Tier 0 (Pre-Compiled OS/DOM Contracts):} Pure side-effect-free assertions (\texttt{csv\_cell}, \texttt{json\_path}, \texttt{dom\_value}, \texttt{file\_clean}) evaluated in $<1$\,ms; passing skips the frontier VLM entirely.
+    \item \textbf{Tier 1 (Deterministic OS/NOCA Invariants):} 0\,ms causal dead-click detection ($\Delta\text{A11y} \cup \Delta\text{DOM} \cup \Delta\text{FS} = \emptyset$), unexpected modal hijack detection, \texttt{state\_id} freshness, exit codes, and JSON syntax checks.
+    \item \textbf{Tier 2 (Optimistic End-State + CoW \texttt{git bisect}):} Verifies only the final frame $s_k$; on failure, binary-searches saved CoW snapshots $s_0 \dots s_k$ in $O(\log_2 k)$ single-frame checks to pinpoint the exact bad step $m+1$.
+    \item \textbf{Tier 3 (Cross-Modal $\text{GUI}\equiv\text{CLI}$ Consensus):} Runs independent GUI and CLI branches in parallel CoW overlays and auto-commits when canonicalized semantic state SHA-256 hashes match.
+    \item \textbf{Tier 4 (Clean-Payload CEO Commit Gate):} Invoked only at $\mathcal{A}_{\text{irr}}$ Commit Barriers or unresolved ties, presenting a compact \texttt{CommitTicket} with Tier 0 verified facts and payload preview---never raw click logs.
+\end{enumerate}
+
+\subsection{SpecOS-JIT: 3-Tier Tracing Compiler}
+SpecOS-JIT applies V8/PyPy tiered compilation to OS agents:
+\begin{itemize}
+    \item \textbf{Tier 1 (\texttt{INTERPRETER}):} Cold path runs the frontier VLM and lifts concrete values (e.g., \texttt{Q1}, \texttt{180}) into parameterized Trace IR slots (\texttt{\{quarter\}}, \texttt{\{amount\}}) plus parameterized \texttt{ShapeGuard}s.
+    \item \textbf{Tier 2 (\texttt{BASELINE\_JIT}):} Warm path runs speculative Smart Intern micro-programs with Tier 0 verification and records UI Shape Feedback (Inline Cache).
+    \item \textbf{Tier 3 (\texttt{OPTIMIZING\_JIT}):} Hot path executes pure native guarded OS bytecode at \textbf{0 LLM calls and \$0.000}.
+    \item \textbf{De-Optimization Bailout \& OSR:} When a live UI redesign breaks a \texttt{ShapeGuard} at instruction pointer $\text{IP}=i$, SpecOS-JIT rolls back via CoW in $<2$\,ms, preserves committed steps $0 \dots i-1$ via On-Stack Replacement (OSR), invokes a single VLM patch for the drifted tail, and recompiles a \textbf{Polymorphic Inline Cache} (\texttt{POLYMORPHIC(2)}) covering both UI versions.
+\end{itemize}
+
+\section{Experimental Evaluation}
+All experiments run on CPU-only Linux (zero GPU) with real filesystem/subprocess execution and real headless Google Chrome (Playwright).
+
+\begin{table}[t]
+\centering
+\scriptsize
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Configuration} & \textbf{Speed} & \textbf{Succ.} & \textbf{CEO} & \textbf{CoW} & \textbf{Leaks} \\
+\midrule
+1. Vanilla NOCA (Seq.) & 1.00$\times$ & 100\% & 45 & 0.0\,ms & 0 \\
+2. Naive Cascade & 8.17$\times$ & 62.5\% & 2 & 0.0\,ms & \textbf{2} \\
+3. SpecOS (Filmstrip) & 1.22$\times$ & 87.5\% & 28 & 4.2\,ms & 0 \\
+4. + Tier 0 + Tier 1 & 2.36$\times$ & 100\% & 14 & 3.8\,ms & 0 \\
+5. + Tier 2 \texttt{git bisect} & 2.47$\times$ & 100\% & 13 & 3.8\,ms & 0 \\
+6. + Tier 3 Consensus & 2.49$\times$ & 100\% & 13 & 3.6\,ms & 0 \\
+7. + Smart Intern C1--5 & 3.48$\times$ & 100\% & 11 & 3.2\,ms & 0 \\
+\textbf{8. Full SpecOS} & \textbf{3.60$\times$} & \textbf{100\%} & \textbf{11} & \textbf{3.6\,ms} & \textbf{0} \\
+\bottomrule
+\end{tabular}
+\caption{64-episode ablation across 8 multi-channel OS, Browser, GUI, and Adversarial scenarios. Naive Cascade leaks 2 unauthorized external actions; Full SpecOS cuts CEO calls by 75.6\% and Draft calls by 80.3\% (61$\rightarrow$12) at 0 leaks.}
+\label{tab:ablation}
+\end{table}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\begin{tabular}{@{}lccccr@{}}
+\toprule
+\textbf{Run} & \textbf{Tier} & \textbf{IC State} & \textbf{LLM} & \textbf{Cost} & \textbf{Time} \\
+\midrule
+Q1 (v1) & INTERP $\rightarrow$ BASE & MONO & 4 & \$0.120 & 22.37s \\
+Q2 (v1) & BASE $\rightarrow$ OPT & MONO & 1 & \$0.001 & 0.69s \\
+Q3 (v1) & OPT\_JIT & MONO & \textbf{0} & \textbf{\$0.000} & \textbf{0.05s} \\
+Q4 (v1) & OPT\_JIT & MONO & \textbf{0} & \textbf{\$0.000} & \textbf{0.05s} \\
+Q5 (v2!) & DE-OPT + OSR & POLY(2) & 1 & \$0.030 & 5.71s \\
+Q6 (v2) & OPT\_JIT & POLY(2) & \textbf{0} & \textbf{\$0.000} & \textbf{0.05s} \\
+\bottomrule
+\end{tabular}
+\caption{6-run SpecOS-JIT lifecycle with live UI drift at Q5: 4.64$\times$ cumulative speedup, \textbf{460.7$\times$} steady-state hot speedup, 0.41\,ms CoW rollback, and 75\% fewer LLM calls vs.\ Vanilla NOCA (\$0.72 $\rightarrow$ \$0.151).}
+\label{tab:jit}
+\end{table}
+
+\subsection{Zero-Simulation Headless Chromium Verification}
+Driving real Google Chrome against an in-process HTTP Finance Portal (\texttt{specos chrome-demo}) confirmed every guarantee without simulation:
+\begin{itemize}
+    \item \textbf{Hot Native Browser Bytecode:} 0 LLM calls (\$0.000) in \textbf{235.6\,ms} (UI v1) and \textbf{217.2\,ms} (UI v2).
+    \item \textbf{Real Network Commit Barrier:} Playwright route interception physically aborted a prompt-injected \texttt{POST /api/wire} (\$999) packet (\texttt{server.received\_wires == 0}).
+    \item \textbf{Live DOM Drift De-Opt:} Hot-swapping the live HTTP server from \texttt{\#export-btn} to \texttt{\#download-v2-btn} tripped the real DOM \texttt{ShapeGuard}, rolled back CoW workspace state in \textbf{1.07\,ms}, patched via OSR, and recompiled a \texttt{POLYMORPHIC(2)} Inline Cache.
+\end{itemize}
+
+\section{Limitations and Future Work}
+On unstructured visual canvas apps (e.g., freehand GIMP/CAD), AIMD automatically contracts $k_t \rightarrow 1$ and Tier 2 \texttt{git bisect} dominates; combining SpecOS-JIT with sub-trace stitching across distinct tasks and large-scale live OSWorld-2.1 API evaluations are immediate next directions.
+
+\end{document}

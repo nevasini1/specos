@@ -17,6 +17,9 @@ specos = "specos.cli:main"
 dev = ["pytest>=8.0"]
 browser = ["playwright>=1.48", "pillow>=10.0"]
 
+[tool.setuptools.packages.find]
+include = ["specos*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

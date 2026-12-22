@@ -117,15 +117,38 @@ class PolymorphicShapeEntry:
 
 
 @dataclass
+class SideExitBridge:
+    """LuaJIT/TraceMonkey-style side-exit bridge attached directly at a failing IP."""
+
+    parent_ip: int
+    trigger_shape: str
+    tail_ops: list[TraceOp]
+    hits: int = 0
+
+
+@dataclass
+class SubTraceEntry:
+    """Reusable compiled sub-trace shared across distinct workflows (Trace Library)."""
+
+    subtrace_key: str
+    ops: list[TraceOp]
+    hits: int = 0
+
+
+@dataclass
 class CompiledTrace:
-    """Compiled native OS bytecode unit with Polymorphic Inline Cache (PIC) & Tier-0 postconditions."""
+    """Compiled native OS bytecode unit with Polymorphic Inline Cache (PIC), Side Exits & Megamorphic cap."""
 
     workflow_id: str
     version: int
     tier: JITTier
     hotness: int = 0
     deopt_count: int = 0
+    max_pic_entries: int = 4
     pic_entries: list[PolymorphicShapeEntry] = field(default_factory=list)
+    side_exits: dict[int, list[SideExitBridge]] = field(default_factory=dict)
+    megamorphic_ips: set[int] = field(default_factory=set)
+    is_megamorphic: bool = False
     contract_templates: list[ContractPredicate] = field(default_factory=list)
     compiled_at_ms: float = 0.0
 
@@ -135,21 +158,46 @@ class CompiledTrace:
                 return entry
         return None
 
-    def upsert_pic(self, shape_key: str, ops: list[TraceOp]) -> None:
+    def match_side_exit(self, ip: int, shape_key: str) -> SideExitBridge | None:
+        for bridge in self.side_exits.get(ip, []):
+            if bridge.trigger_shape == shape_key:
+                return bridge
+        return None
+
+    def attach_side_exit(self, parent_ip: int, trigger_shape: str, tail_ops: list[TraceOp]) -> None:
+        bridges = self.side_exits.setdefault(parent_ip, [])
+        for b in bridges:
+            if b.trigger_shape == trigger_shape:
+                b.tail_ops = list(tail_ops)
+                return
+        if len(bridges) >= self.max_pic_entries:
+            self.megamorphic_ips.add(parent_ip)
+            self.is_megamorphic = True
+            return
+        bridges.append(SideExitBridge(parent_ip=parent_ip, trigger_shape=trigger_shape, tail_ops=list(tail_ops)))
+
+    def upsert_pic(self, shape_key: str, ops: list[TraceOp]) -> bool:
+        """Upserts a shape entry unless the IC has transitioned to MEGAMORPHIC (returns False if capped)."""
         for entry in self.pic_entries:
             if entry.shape_key == shape_key:
                 entry.ops = list(ops)
-                return
+                return True
+        if len(self.pic_entries) >= self.max_pic_entries:
+            self.is_megamorphic = True
+            return False
         self.pic_entries.append(PolymorphicShapeEntry(shape_key=shape_key, ops=list(ops), hits=0))
+        return True
 
     @property
     def ic_state(self) -> str:
+        if self.is_megamorphic:
+            return "MEGAMORPHIC"
         n = len(self.pic_entries)
         if n == 0:
             return "UNINITIALIZED"
         if n == 1:
             return "MONOMORPHIC"
-        if n <= 4:
+        if n <= self.max_pic_entries:
             return f"POLYMORPHIC({n})"
         return "MEGAMORPHIC"
 
@@ -159,6 +207,8 @@ class CompiledTrace:
             f"; SpecOS-JIT Trace '{self.workflow_id}' v{self.version} "
             f"[{self.tier.value} | IC={self.ic_state} | hotness={self.hotness} | deopts={self.deopt_count}]"
         ]
+        if self.megamorphic_ips:
+            lines.append(f"  ; Partial de-opt pinned IPs (MEGAMORPHIC): {sorted(self.megamorphic_ips)}")
         for idx, entry in enumerate(self.pic_entries):
             lines.append(f"  IC_BRANCH[{idx}] shape == {entry.shape_key!r} (hits={entry.hits}):")
             for op in entry.ops:
@@ -167,4 +217,9 @@ class CompiledTrace:
                     f"    IP {op.ip:02d}: [{op.channel.value}.{op.kind}] {op.description} "
                     + (f"| GUARDS: [{g_str}]" if g_str else "")
                 )
+        for parent_ip, bridges in sorted(self.side_exits.items()):
+            for b_idx, br in enumerate(bridges):
+                lines.append(f"  SIDE_EXIT[IP={parent_ip}.{b_idx}] on {br.trigger_shape!r} (hits={br.hits}):")
+                for op in br.tail_ops:
+                    lines.append(f"    IP {op.ip:02d}: [{op.channel.value}.{op.kind}] {op.description}")
         return lines

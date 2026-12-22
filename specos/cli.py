@@ -28,6 +28,8 @@ def main() -> None:
     p_jit = sub.add_parser("jit-demo", help="Run 6-run progressive SpecOS-JIT UI-drift benchmark")
     p_jit.add_argument("-o", "--out", type=Path, default=Path("eval_results/jit_drift_results.json"))
 
+    sub.add_parser("jit-v2", help="Run head-to-head JIT v1 vs v2 compiler optimization benchmark")
+
     p_chr = sub.add_parser("chrome-demo", help="Run real headless Chromium SpecOS-JIT + Network Commit Barrier demo")
     p_chr.add_argument("-o", "--out-dir", type=Path, default=Path("docs/assets"))
 
@@ -46,6 +48,10 @@ def main() -> None:
     elif args.cmd == "jit-demo":
         data = run_jit_drift_benchmark(output_json=args.out)
         print_jit_report(data)
+    elif args.cmd == "jit-v2":
+        import json
+        from specos.jit.benchmark_v2 import run_jit_v1_vs_v2_benchmark
+        print(json.dumps(run_jit_v1_vs_v2_benchmark(), indent=2))
     elif args.cmd == "chrome-demo":
         from specos.browser_live.chromium_jit import run_live_chromium_jit_demo
         res = run_live_chromium_jit_demo(args.out_dir)

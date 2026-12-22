@@ -225,6 +225,22 @@ class LocalTransactionalOSEnv:
             self.ui_state["state_version"] += 1
             return None
 
+        if action.kind == "write_file_batch":
+            written: list[str] = []
+            for f in action.params.get("files", []):
+                rel = str(f["path"]).lstrip("/")
+                if rel.startswith("workspace/"):
+                    rel = rel[len("workspace/"):]
+                target = self.workspace_dir / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(str(f["content"]))
+                written.append(rel)
+            self.ui_state["last_exit_code"] = 0
+            self.ui_state["last_stdout"] = f"wrote_batch {','.join(written)}"
+            self.ui_state["last_stderr"] = ""
+            self.ui_state["state_version"] += 1
+            return None
+
         if action.kind == "run_cmd":
             cmd = str(action.params.get("command", ""))
             proc = subprocess.run(
@@ -257,6 +273,12 @@ class LocalTransactionalOSEnv:
             selector = action.params["selector"]
             value = action.params["value"]
             dom.setdefault("inputs", {})[selector] = value
+            self.ui_state["state_version"] += 1
+            return None
+        if action.kind == "type_dom_batch":
+            inputs = dom.setdefault("inputs", {})
+            for field_item in action.params.get("fields", []):
+                inputs[field_item["selector"]] = field_item["value"]
             self.ui_state["state_version"] += 1
             return None
         if action.kind == "click_dom":

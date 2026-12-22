@@ -36,11 +36,22 @@ python3 agent.py --slot quarter=Q4 --slot amount=610 --dry-run
 ```bash
 specos bench        # 64-episode ablation across 8 OS/browser/adversarial scenarios
 specos jit-demo     # 6-run progressive UI-drift benchmark + bytecode disassembly
+specos jit-v2       # JIT v1 vs v2 compiler benchmark (IR passes, Lazy CoW, Sub-Trace, Megamorphic)
 
 # Real headless Chrome + live HTTP Commit Barrier demo
 pip install -e ".[browser]" && playwright install chromium
 specos chrome-demo
 ```
+
+---
+
+## Compiler passes (`specos/jit/optimizer.py` + `engine.py`)
+
+Measured head-to-head against raw trace replay (`specos jit-v2`):
+- **IR optimizer (DCE, guard hoisting, action coalescing):** cuts recorded ops **62.5%** (`8 → 3`) and guards **83.3%** (`6 → 1`)
+- **Lazy epoch CoW:** cuts hot-path filesystem snapshots **70%** (`10 → 3`) by checkpointing once per trace instead of per instruction
+- **Cross-task sub-trace cache:** reuses shared prefixes across distinct workflows, cutting Run-1 LLM calls on unseen tasks by **50%** (`4 → 2`)
+- **Selector generalization & megamorphic cap:** generalizes randomized DOM IDs (`export_btn_<hash>`) after 1 de-opt (cutting de-opts `4 → 1` while staying `MONOMORPHIC`), and caps truly chaotic sites at `MEGAMORPHIC` (`4` entries) with partial per-IP fallback
 
 ---
 
